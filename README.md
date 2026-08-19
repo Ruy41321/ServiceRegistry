@@ -16,9 +16,12 @@ carry forever.
 ## What it does
 
 - **Public read API**, unauthenticated, rate limited, over HTTP.
-  Every positive answer is **signed with Ed25519**, so a client that embeds the
-  public key can tell a real answer from a spoofed registry redirecting it to a
-  hostile backend. The endpoint address is not a secret; its integrity matters.
+  Every positive answer is **signed with ECDSA P-256 / SHA-256**, so a client
+  that embeds the public key can tell a real answer from a spoofed registry
+  redirecting it to a hostile backend. The endpoint address is not a secret; its
+  integrity matters. P-256 rather than Ed25519 because the client verifying it
+  is a .NET launcher, whose base class library has `ECDsa` and not Ed25519 —
+  the same reason its release signing already uses this curve.
 - **Admin panel**, on a separate port bound to loopback, reached through an SSH
   tunnel. One operator, password from the environment, session token in memory.
 
@@ -39,6 +42,10 @@ docker compose run --rm registry keygen    # REGISTRY_SIGNING_KEY + public key
 docker compose run --rm registry hashpw    # ADMIN_PASSWORD_HASH
 openssl rand -base64 48                    # JWT_SECRET
 ```
+
+`keygen` prints the private key as base64 PKCS#8 DER and the public key as
+base64 `SubjectPublicKeyInfo` DER — the exact string the launcher compiles into
+`ServiceRegistryKey`.
 
 Then start it:
 
@@ -76,14 +83,15 @@ curl http://localhost:8080/v1/services/game-launcher-api
 
 ```json
 {
-  "payload": "eyJrZXkiOiJnYW1lLWxhdW5jaGVyLWFwaSIsIC4uLn0",
-  "signature": "aG3q...",
-  "keyId": "a8a32f1f1cac383b"
+  "payload": "eyJrZXkiOiJnYW1lLWxhdW5jaGVyLWFwaSIsIC4uLn0=",
+  "signature": "MEUCIQ...",
+  "keyId": "a8a32f1f1cac383b",
+  "algorithm": "ecdsa-p256-sha256"
 }
 ```
 
-`payload` is base64url-encoded JSON, and the signature covers exactly those
-bytes. Decode it with:
+`payload` is base64-encoded JSON and the signature covers exactly those bytes.
+Decode it with:
 
 ```bash
 curl -s http://localhost:8080/v1/services/game-launcher-api | jq -r .payload | base64 -d
@@ -111,7 +119,7 @@ list. The service refuses to start without `REGISTRY_SIGNING_KEY`,
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `REGISTRY_SIGNING_KEY` | — | Ed25519 seed, base64. `REGISTRY_SIGNING_KEY_FILE` reads it from a mounted file instead. |
+| `REGISTRY_SIGNING_KEY` | — | P-256 private key, base64 PKCS#8 DER. `REGISTRY_SIGNING_KEY_FILE` reads it from a mounted file instead. |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD_HASH` | — | Operator credentials; the hash is Argon2id, from `servicereg hashpw`. |
 | `JWT_SECRET` | — | Signs admin session tokens; at least 32 characters. |
 | `PUBLIC_PORT` / `ADMIN_PORT` | `8080` / `9090` | Ports inside the container. |
@@ -146,7 +154,7 @@ Layout:
 ```
 cmd/servicereg      entrypoint and CLI subcommands
 internal/config     environment loading and validation
-internal/signing    Ed25519 envelopes
+internal/signing    ECDSA P-256 envelopes
 internal/store      SQLite persistence and the rules for a valid record
 internal/publicapi  the read-only surface
 internal/adminapi   the operator surface, panel included (go:embed)

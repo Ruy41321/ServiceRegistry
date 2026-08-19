@@ -74,7 +74,7 @@ func serve() error {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
 	slog.SetDefault(logger)
 
-	signer, err := signing.NewSigner(cfg.SigningSeed)
+	signer, err := signing.NewSigner(cfg.SigningKeyDER)
 	if err != nil {
 		return err
 	}
@@ -159,20 +159,21 @@ func listen(srv *http.Server, name string, failed chan<- error) {
 }
 
 func keygen() error {
-	seed, err := signing.GenerateSeed()
+	private, err := signing.GeneratePrivateKey()
 	if err != nil {
 		return err
 	}
-	signer, err := signing.NewSigner(seed)
+	signer, err := signing.NewSigner(private)
 	if err != nil {
 		return err
 	}
 
-	fmt.Println("# Private seed - put it in .env and never share it:")
-	fmt.Printf("REGISTRY_SIGNING_KEY=%s\n\n", base64.StdEncoding.EncodeToString(seed))
-	fmt.Println("# Public key - embed it in the launcher to verify responses:")
+	fmt.Println("# Private key (PKCS#8 DER, base64) - put it in .env, never share it:")
+	fmt.Printf("REGISTRY_SIGNING_KEY=%s\n\n", base64.StdEncoding.EncodeToString(private))
+	fmt.Println("# Public key (SubjectPublicKeyInfo DER, base64) - compile it into the launcher:")
 	fmt.Printf("%s\n", signer.PublicKeyBase64())
 	fmt.Printf("# Key id: %s\n", signer.KeyID())
+	fmt.Printf("# Algorithm: %s\n", signing.Algorithm)
 	return nil
 }
 

@@ -19,11 +19,19 @@ Query parameter `environment` — `production` (default), `staging` or
 
 ```json
 {
-  "payload": "<base64url JSON>",
-  "signature": "<base64url Ed25519 signature over the decoded payload>",
-  "keyId": "a8a32f1f1cac383b"
+  "payload": "<base64 JSON>",
+  "signature": "<base64 ASN.1 DER ECDSA signature over the decoded payload>",
+  "keyId": "a8a32f1f1cac383b",
+  "algorithm": "ecdsa-p256-sha256"
 }
 ```
+
+The scheme is ECDSA over P-256 with SHA-256, and the signature is the DER
+sequence of two integers that `openssl dgst -sha256 -sign` emits and that .NET
+calls `DSASignatureFormat.Rfc3279DerSequence`. `algorithm` is **informational**:
+a client verifies with the scheme it was built for, never with the one the
+message names — an algorithm read out of the message is an algorithm the
+attacker chooses.
 
 The decoded payload:
 
@@ -57,10 +65,13 @@ enabled record.
 ### `GET /v1/pubkey`
 
 ```json
-{ "publicKey": "7Z4CZYDxUaEI3oZhVVm0zGFCuG++335EI60rgixQ/tY=",
+{ "publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE...",
   "keyId": "a8a32f1f1cac383b",
-  "algorithm": "ed25519" }
+  "algorithm": "ecdsa-p256-sha256" }
 ```
+
+`publicKey` is base64 DER `SubjectPublicKeyInfo` — what `ECDsa.ImportSubjectPublicKeyInfo`
+and `openssl ec -pubin` both read.
 
 Useful for checking which key a deployment is actually running. **Do not fetch
 the verification key from the registry at runtime**: an attacker who can
@@ -86,33 +97,29 @@ answer" and fall back to its cached value.
 ```csharp
 using System.Security.Cryptography;
 using System.Text.Json;
-using NSec.Cryptography; // or BouncyCastle / libsodium bindings
 
 // Embedded at build time — never fetched from the registry.
-static readonly byte[] RegistryPublicKey = Convert.FromBase64String("7Z4C...");
+const string RegistryPublicKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE...";
 
-record Envelope(string Payload, string Signature, string KeyId);
+using ECDsa key = ECDsa.Create();
+key.ImportSubjectPublicKeyInfo(Convert.FromBase64String(RegistryPublicKey), out _);
 
-static JsonDocument? Verify(string json)
-{
-    var envelope = JsonSerializer.Deserialize<Envelope>(json,
-        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-    if (envelope is null) return null;
+using JsonDocument envelope = JsonDocument.Parse(responseBody);
+byte[] payload = Convert.FromBase64String(envelope.RootElement.GetProperty("payload").GetString()!);
+byte[] signature = Convert.FromBase64String(envelope.RootElement.GetProperty("signature").GetString()!);
 
-    byte[] payload   = Base64Url.Decode(envelope.Payload);
-    byte[] signature = Base64Url.Decode(envelope.Signature);
+bool valid = key.VerifyData(
+    payload,
+    signature,
+    HashAlgorithmName.SHA256,
+    DSASignatureFormat.Rfc3279DerSequence);
 
-    var algorithm = SignatureAlgorithm.Ed25519;
-    var key = PublicKey.Import(algorithm, RegistryPublicKey, KeyBlobFormat.RawPublicKey);
-    if (!algorithm.Verify(key, payload, signature)) return null;
-
-    // Verify the exact bytes received; never re-serialise before checking.
-    return JsonDocument.Parse(payload);
-}
+// Verify the exact bytes received; never re-serialise before checking.
+if (valid) { using JsonDocument claim = JsonDocument.Parse(payload); /* claim.baseUrl */ }
 ```
 
-Base64url here is the unpadded variant (RFC 4648 §5): strip nothing, add `=`
-padding to a multiple of four before decoding.
+In the launcher this is `ReleaseSignature.Verify`, already written for release
+signing and reused as is: the curve, the hash and the DER shape are the same.
 
 ## Admin API
 
@@ -153,6 +160,8 @@ Every route below `/admin/api` except `login` requires
 
 ## Security notes
 
+- Standard, padded base64 everywhere — not base64url — so a client decodes with
+  its built-in decoder and no helper.
 - The panel is served with `Content-Security-Policy: default-src 'none'` and
   loads only its own stylesheet and script. No inline code, no external origin.
 - The admin token is held in a JavaScript variable, never in `localStorage`,

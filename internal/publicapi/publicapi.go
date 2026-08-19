@@ -2,12 +2,13 @@
 // where a service currently lives. It is unauthenticated by design: a launcher
 // has no credentials before it knows where the backend is, and an endpoint
 // address is not a secret. Integrity, not confidentiality, is what matters
-// here, and that is what the Ed25519 signature provides.
+// here, and that is what the signature provides.
 package publicapi
 
 import (
 	"context"
-	"encoding/base64"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -162,7 +163,7 @@ func (s *Server) handlePubkey(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, pubkeyResponse{
 		PublicKey: s.signer.PublicKeyBase64(),
 		KeyID:     s.signer.KeyID(),
-		Algorithm: "ed25519",
+		Algorithm: signing.Algorithm,
 	})
 }
 
@@ -209,16 +210,17 @@ func (s *Server) writeSigned(w http.ResponseWriter, payload any) {
 		return
 	}
 	w.Header().Set("Cache-Control", "public, max-age="+strconv.Itoa(int(CacheTTL.Seconds())))
-	w.Header().Set("ETag", etag(env.Signature))
+	w.Header().Set("ETag", etag(env.Payload))
 	httpx.WriteJSON(w, http.StatusOK, env)
 }
 
-// etag derives a short, quoted entity tag from the signature, which is itself
-// a deterministic function of the payload bytes.
-func etag(signature string) string {
-	raw, err := base64.RawURLEncoding.DecodeString(signature)
-	if err != nil || len(raw) < 16 {
-		return `"` + signature + `"`
-	}
-	return `"` + base64.RawURLEncoding.EncodeToString(raw[:16]) + `"`
+// etag derives a short, quoted entity tag from the payload.
+//
+// From the payload and not from the signature: ECDSA draws a fresh nonce for
+// every signature, so two responses carrying identical content have different
+// signatures. Hashing those would produce an entity tag that never matches and
+// a cache that never hits.
+func etag(payload string) string {
+	sum := sha256.Sum256([]byte(payload))
+	return `"` + hex.EncodeToString(sum[:16]) + `"`
 }

@@ -13,10 +13,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
-)
 
-// SeedSize is the length in bytes of an Ed25519 seed.
-const SeedSize = 32
+	"github.com/Ruy41321/ServiceRegistry/internal/signing"
+)
 
 // Source abstracts the environment so tests can drive Load without touching
 // the real process environment or filesystem.
@@ -47,7 +46,7 @@ type Config struct {
 	AdminBind            string
 	AdminAllowPublicBind bool
 	DBPath               string
-	SigningSeed          []byte
+	SigningKeyDER        []byte
 	AdminUsername        string
 	AdminPasswordHash    string
 	JWTSecret            []byte
@@ -95,7 +94,7 @@ func Load(src Source) (Config, error) {
 
 	cfg.DBPath = strOr(src, "DB_PATH", "/data/registry.db")
 
-	cfg.SigningSeed = loadSigningSeed(src, &probs)
+	cfg.SigningKeyDER = loadSigningKey(src, &probs)
 
 	cfg.AdminUsername = strOr(src, "ADMIN_USERNAME", "")
 	if cfg.AdminUsername == "" {
@@ -147,7 +146,7 @@ func Load(src Source) (Config, error) {
 
 const argon2idPrefix = "$argon2id$"
 
-func loadSigningSeed(src Source, probs *problems) []byte {
+func loadSigningKey(src Source, probs *problems) []byte {
 	inline := strings.TrimSpace(src.Getenv("REGISTRY_SIGNING_KEY"))
 	path := strings.TrimSpace(src.Getenv("REGISTRY_SIGNING_KEY_FILE"))
 
@@ -168,16 +167,18 @@ func loadSigningSeed(src Source, probs *problems) []byte {
 		inline = strings.TrimSpace(string(raw))
 	}
 
-	seed, err := base64.StdEncoding.DecodeString(inline)
+	der, err := base64.StdEncoding.DecodeString(inline)
 	if err != nil {
 		probs.addf("signing key is not valid base64: %v", err)
 		return nil
 	}
-	if len(seed) != SeedSize {
-		probs.addf("signing key must decode to %d bytes (got %d)", SeedSize, len(seed))
+	// Parsed here rather than at first use, so an unusable key is reported
+	// alongside every other configuration problem instead of after them.
+	if _, err := signing.NewSigner(der); err != nil {
+		probs.addf("signing key is not a usable P-256 private key: %v", err)
 		return nil
 	}
-	return seed
+	return der
 }
 
 func checkPort(probs *problems, key string, port int) {

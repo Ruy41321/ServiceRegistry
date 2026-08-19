@@ -36,11 +36,11 @@ func newFixture(t *testing.T) *fixture {
 	}
 	t.Cleanup(func() { st.Close() })
 
-	seed, err := signing.GenerateSeed()
+	key, err := signing.GeneratePrivateKey()
 	if err != nil {
-		t.Fatalf("GenerateSeed: %v", err)
+		t.Fatalf("GeneratePrivateKey: %v", err)
 	}
-	signer, err := signing.NewSigner(seed)
+	signer, err := signing.NewSigner(key)
 	if err != nil {
 		t.Fatalf("NewSigner: %v", err)
 	}

@@ -28,11 +28,11 @@ func newFixture(t *testing.T, rpm int) *fixture {
 	}
 	t.Cleanup(func() { st.Close() })
 
-	seed, err := signing.GenerateSeed()
+	key, err := signing.GeneratePrivateKey()
 	if err != nil {
-		t.Fatalf("GenerateSeed: %v", err)
+		t.Fatalf("GeneratePrivateKey: %v", err)
 	}
-	signer, err := signing.NewSigner(seed)
+	signer, err := signing.NewSigner(key)
 	if err != nil {
 		t.Fatalf("NewSigner: %v", err)
 	}
@@ -75,7 +75,7 @@ func decodeVerified(t *testing.T, f *fixture, body []byte, v any) signing.Envelo
 	if err := json.Unmarshal(body, &env); err != nil {
 		t.Fatalf("unmarshal envelope: %v (body: %s)", err, body)
 	}
-	payload, err := signing.Verify(f.signer.PublicKey(), env)
+	payload, err := signing.Verify(f.signer.PublicKeyDER(), env)
 	if err != nil {
 		t.Fatalf("signature verification failed: %v", err)
 	}
@@ -208,14 +208,13 @@ func TestPubkeyExposesTheVerificationKey(t *testing.T) {
 	if got.PublicKey != f.signer.PublicKeyBase64() {
 		t.Errorf("publicKey = %q", got.PublicKey)
 	}
-	if got.Algorithm != "ed25519" {
-		t.Errorf("algorithm = %q", got.Algorithm)
+	if got.Algorithm != signing.Algorithm {
+		t.Errorf("algorithm = %q, want %q", got.Algorithm, signing.Algorithm)
 	}
-	pub, err := signing.ParsePublicKey(got.PublicKey)
-	if err != nil {
+	if _, err := signing.ParsePublicKeyBase64(got.PublicKey); err != nil {
 		t.Fatalf("the published key is unusable: %v", err)
 	}
-	if signing.KeyID(pub) != got.KeyID {
+	if signing.KeyID(f.signer.PublicKeyDER()) != got.KeyID {
 		t.Error("keyId does not match the published key")
 	}
 }
