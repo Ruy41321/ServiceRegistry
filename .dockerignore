@@ -1,0 +1,10 @@
+.git
+.github
+.env
+Documentation
+scripts
+README.md
+data
+*.db
+*.db-shm
+*.db-wal

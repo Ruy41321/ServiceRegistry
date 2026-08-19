@@ -1,0 +1,27 @@
+services:
+  registry:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: service-registry:local
+    container_name: service-registry
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      # Public API: reachable from the network, put TLS in front of it.
+      - "${HOST_PUBLIC_PORT:-8080}:8080"
+      # Admin panel: bound to loopback on the host, so it is reachable only
+      # through an SSH tunnel. Do not remove the 127.0.0.1 prefix.
+      - "127.0.0.1:${HOST_ADMIN_PORT:-9090}:9090"
+    volumes:
+      - registry-data:/data
+    healthcheck:
+      test: ["CMD", "/servicereg", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  registry-data:

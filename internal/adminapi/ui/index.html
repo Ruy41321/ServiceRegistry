@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Service Registry — admin</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<section id="login-view" hidden>
+  <form id="login-form" class="card">
+    <h1>Service Registry</h1>
+    <p class="muted">Admin panel — reachable through the SSH tunnel only.</p>
+    <label for="login-username">Username</label>
+    <input id="login-username" name="username" autocomplete="username" required>
+    <label for="login-password">Password</label>
+    <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+    <button type="submit">Sign in</button>
+    <p id="login-error" class="error" role="alert" hidden></p>
+  </form>
+</section>
+
+<section id="panel-view" hidden>
+  <header class="bar">
+    <h1>Service Registry</h1>
+    <div class="bar-right">
+      <span id="session-info" class="muted"></span>
+      <button id="logout-button" type="button" class="secondary">Sign out</button>
+    </div>
+  </header>
+
+  <p id="panel-error" class="error" role="alert" hidden></p>
+  <p id="panel-notice" class="notice" role="status" hidden></p>
+
+  <table id="services-table">
+    <thead>
+      <tr>
+        <th>Key</th>
+        <th>Environment</th>
+        <th>Name</th>
+        <th>Base URL</th>
+        <th>Status</th>
+        <th>Updated</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody id="services-body"></tbody>
+  </table>
+  <p id="empty-state" class="muted" hidden>No service registered yet.</p>
+
+  <form id="service-form" class="card">
+    <h2 id="form-title">Add a service</h2>
+    <div class="grid">
+      <div>
+        <label for="field-key">Key</label>
+        <input id="field-key" name="key" required placeholder="game-launcher-api"
+               pattern="[a-z0-9][a-z0-9-]{0,63}">
+      </div>
+      <div>
+        <label for="field-environment">Environment</label>
+        <select id="field-environment" name="environment"></select>
+      </div>
+    </div>
+    <label for="field-display-name">Display name</label>
+    <input id="field-display-name" name="displayName" required placeholder="Game Launcher API">
+    <label for="field-base-url">Base URL</label>
+    <input id="field-base-url" name="baseUrl" required placeholder="https://api.example.com/api/v1/">
+    <label class="checkbox">
+      <input id="field-enabled" name="enabled" type="checkbox" checked>
+      Enabled — a disabled record answers 404 on the public API
+    </label>
+    <div class="actions">
+      <button type="submit" id="save-button">Create</button>
+      <button type="button" id="cancel-button" class="secondary" hidden>Cancel</button>
+    </div>
+    <p id="form-error" class="error" role="alert" hidden></p>
+  </form>
+
+  <section class="card">
+    <h2>Signing key</h2>
+    <p class="muted">Embed this public key in the launcher to verify the signature of every answer.</p>
+    <p><strong>Key id:</strong> <code id="key-id">—</code></p>
+    <pre id="public-key">—</pre>
+  </section>
+</section>
+
+<script src="app.js"></script>
+</body>
+</html>
