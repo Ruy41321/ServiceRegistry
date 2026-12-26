@@ -99,7 +99,17 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 	mux.HandleFunc("GET /readyz", s.handleReady)
 	mux.HandleFunc("/", s.handleNotFound)
-	return mux
+	return allowAnySite(mux)
+}
+
+// allowAnySite lets clients that run in a browser, such as a game's web build,
+// read the answers from any site: they are public and carry no credentials.
+func allowAnySite(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Expose-Headers", "Retry-After")
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) rateLimited(next http.Handler) http.Handler {

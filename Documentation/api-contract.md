@@ -57,6 +57,10 @@ Other statuses: `400` (malformed key or unknown environment), `404` (no such
 service — a **disabled** record is indistinguishable from a missing one, by
 design), `429` (rate limited, with `Retry-After`).
 
+Every answer of the public API, errors included, carries
+`Access-Control-Allow-Origin: *`, so clients that run in a browser (a game's web
+build) can read it from any site.
+
 ### `GET /v1/services`
 
 The same envelope, wrapping `{"services": [...], "issuedAt": "..."}` with every

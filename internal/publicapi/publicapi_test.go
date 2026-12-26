@@ -248,6 +248,21 @@ func TestRateLimitRejectsBurstsAndSetsRetryAfter(t *testing.T) {
 	}
 }
 
+func TestBrowsersOnOtherSitesCanReadEveryAnswer(t *testing.T) {
+	f := newFixture(t, 1)
+	f.seed(t, sampleInput())
+
+	for _, want := range []int{http.StatusOK, http.StatusTooManyRequests} {
+		rec := f.get(t, "/v1/services/game-launcher-api")
+		if rec.Code != want {
+			t.Fatalf("status = %d, want %d", rec.Code, want)
+		}
+		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "*" {
+			t.Errorf("status %d: Access-Control-Allow-Origin = %q, want *", want, got)
+		}
+	}
+}
+
 func TestHealthIsNotRateLimited(t *testing.T) {
 	f := newFixture(t, 1)
 	for i := range 5 {
